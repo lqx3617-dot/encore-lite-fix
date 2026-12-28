@@ -1,0 +1,55 @@
+name: Build Encore Lite auth-fix deb
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          sw_vers; uname -m; xcodebuild -version; swift --version; clang --version
+          brew install ldid || true
+      - name: Clone upstream and apply auth-skip patch
+        run: |
+          git clone --depth 1 https://github.com/px86-dev/Encore-Lite.git upstream
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('upstream/tweak/installer/EncoreInstaller.m')
+          s = p.read_text()
+          old = "static NSURLRequest *withStoreVersion(NSURLRequest *request) {\n    request = withStoreAgent(request);"
+          new = """static NSURLRequest *withStoreVersion(NSURLRequest *request) {
+              NSString *u = request.URL.absoluteString.lowercaseString;
+              if ([u containsString:@"auth"] || [u containsString:@"login"] || [u containsString:@"signin"] || [u containsString:@"account"] || [u containsString:@"idmsa"] || [u containsString:@"gsa.apple"]) return request;
+              request = withStoreAgent(request);"""
+          assert old in s, 'patch anchor not found'
+          p.write_text(s.replace(old, new, 1))
+          print('patched')
+          PY
+      - name: Compile EncoreInstaller (arm64+arm64e)
+        run: |
+          SDK=$(xcrun --show-sdk-path)
+          for ARCH in arm64 arm64e; do
+            CPU=$([ "$ARCH" = arm64 ] && echo apple-a9 || echo apple-a12)
+            clang -target $ARCH-apple-ios16.0-macabi -isysroot "$SDK" -mcpu=$CPU -fobjc-arc -O2 -Wall \
+              -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/EncoreInstaller.dylib \
+              upstream/tweak/installer/EncoreInstaller.m -framework Foundation -lz -o EncoreInstaller.$ARCH
+            python3 - "$ARCH" <<'PY'
+          import sys, pathlib
+          sys.path.insert(0, 'upstream/scripts')
+          from apple_platform import target_platform
+          target_platform(pathlib.Path(f'EncoreInstaller.{sys.argv[1]}'), device=True)
+          PY
+            strip -x EncoreInstaller.$ARCH
+          done
+          lipo -create EncoreInstaller.arm64 EncoreInstaller.arm64e -output EncoreInstaller.dylib
+          ldid -S EncoreInstaller.dylib
+          file EncoreInstaller.dylib; otool -L EncoreInstaller.dylib
+      - name: Repack official RootHide deb with fixed dylib
+        run: |
+          curl -fsSL -o official.deb https://repo.px86.dev/debs/dev.px86.encore-lite_0.5.5_iphoneos-arm64e.deb
+          python3 repack.py official.deb EncoreInstaller.dylib dev.px86.encore-lite_0.5.5.1_iphoneos-arm64e.deb
+          ls -lh *.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encore-lite-authfix-roothide
+          path: dev.px86.encore-lite_0.5.5.1_iphoneos-arm64e.deb
