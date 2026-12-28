@@ -1,0 +1,20 @@
+name: Build JiboAppStoreTabFix fat arm64+arm64e
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile fat dylib
+        run: |
+          brew install ldid || true
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang -arch arm64 -arch arm64e -isysroot "$SDK" -miphoneos-version-min=15.0 -fobjc-arc -O2 -Wall -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/ZZZJiboAppStoreTabFix.dylib JiboAppStoreTabFix.m -framework UIKit -framework Foundation -o ZZZJiboAppStoreTabFix.dylib
+          strip -x ZZZJiboAppStoreTabFix.dylib
+          ldid -S ZZZJiboAppStoreTabFix.dylib
+          file ZZZJiboAppStoreTabFix.dylib
+          lipo -info ZZZJiboAppStoreTabFix.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZZZJiboAppStoreTabFix-fat
+          path: ZZZJiboAppStoreTabFix.dylib
