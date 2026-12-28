@@ -9,7 +9,7 @@ jobs:
         run: |
           brew install ldid || true
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
-          xcrun --sdk iphoneos clang -arch arm64 -arch arm64e -isysroot "$SDK" -miphoneos-version-min=15.0 -fobjc-arc -O2 -Wall -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/ZZZJiboAppStoreTabFix.dylib JiboAppStoreTabFix.m -framework UIKit -framework Foundation -o ZZZJiboAppStoreTabFix.dylib
+          xcrun --sdk iphoneos clang -arch arm64 -arch arm64e -isysroot "$SDK" -miphoneos-version-min=15.0 -fobjc-arc -O2 -Wall -dynamiclib -install_name /Library/MobileSubstrate/DynamicLibraries/ZZZJiboAppStoreTabFix.dylib JiboAppStoreTabFix.m -framework UIKit -framework Foundation -framework CoreGraphics -o ZZZJiboAppStoreTabFix.dylib
           strip -x ZZZJiboAppStoreTabFix.dylib
           ldid -S ZZZJiboAppStoreTabFix.dylib
           file ZZZJiboAppStoreTabFix.dylib
